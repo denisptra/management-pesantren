@@ -1,0 +1,423 @@
+// 1. Konfigurasi Generator
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 2. Konfigurasi Datasource
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- 3. MODEL DATABASE ---
+
+// --- GRUP 1: PENGGUNA & PERAN ---
+
+model Role {
+  id        Int    @id @default(autoincrement())
+  role_name String @unique
+  users     User[]
+
+  @@map("roles") // Nama tabel di database
+}
+
+model User {
+  id                String    @id @default(uuid()) @db.Uuid
+  email             String    @unique
+  password_hash     String
+  full_name         String
+  is_email_verified Boolean   @default(false)
+  
+  // Relasi ke Role
+  role_id           Int
+  role              Role      @relation(fields: [role_id], references: [id])
+  
+  // Relasi 1-ke-1 opsional ke Teacher
+  teacher           Teacher?
+
+  // Kolom audit
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+  created_by_id     String?   @db.Uuid
+  updated_by_id     String?   @db.Uuid
+  
+  // Relasi audit (opsional, disederhanakan)
+  // Anda bisa tambahkan relasi virtual jika perlu nanti
+
+  // Relasi untuk data yang dibuat/dilaporkan oleh user ini
+  created_students        Student[]               @relation("CreatedStudents")
+  updated_students        Student[]               @relation("UpdatedStudents")
+  created_parents         Parent[]                @relation("CreatedParents")
+  updated_parents         Parent[]                @relation("UpdatedParents")
+  created_classes         Class[]                 @relation("CreatedClasses")
+  updated_classes         Class[]                 @relation("UpdatedClasses")
+  created_subjects        Subject[]               @relation("CreatedSubjects")
+  updated_subjects        Subject[]               @relation("UpdatedSubjects")
+  created_terms           AcademicTerm[]          @relation("CreatedTerms")
+  updated_terms           AcademicTerm[]          @relation("UpdatedTerms")
+  created_schedules       Schedule[]              @relation("CreatedSchedules")
+  updated_schedules       Schedule[]              @relation("UpdatedSchedules")
+  created_attendances     Attendance[]            @relation("CreatedAttendances")
+  updated_attendances     Attendance[]            @relation("UpdatedAttendances")
+  created_student_grades  StudentGrade[]          @relation("CreatedStudentGrades")
+  updated_student_grades  StudentGrade[]          @relation("UpdatedStudentGrades")
+  discipline_records      DisciplineRecord[]
+  activity_logs           ActivityLog[]
+  created_histories       StudentClassHistory[]
+
+  @@map("users")
+}
+
+model Teacher {
+  id           String    @id @default(uuid()) @db.Uuid
+  
+  // Relasi 1-ke-1 ke User
+  user_id      String    @unique @db.Uuid
+  user         User      @relation(fields: [user_id], references: [id])
+  
+  nik          String?   @unique
+  nip          String?   @unique
+  first_name   String
+  last_name    String?
+  title        String?
+  gender       String?
+  birth_place  String?
+  birth_date   DateTime? @db.Date
+  phone_number String?
+  address      String?
+  photo_url    String?
+  entry_date   DateTime  @db.Date
+  exit_date    DateTime? @db.Date
+  status       String    @default("Aktif")
+  
+  // Kolom audit
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  created_by_id String?   @db.Uuid
+  updated_by_id String?   @db.Uuid
+  
+  // Relasi: Guru ini adalah wali kelas (homeroom) di kelas mana
+  homeroom_classes Class[]    @relation("HomeroomTeacher")
+  // Relasi: Guru ini mengajar di jadwal mana
+  taught_schedules Schedule[] @relation("TeacherSchedules")
+
+  @@map("teachers")
+}
+
+// --- GRUP 2: SISWA & ORANG TUA ---
+
+model Student {
+  id          String    @id @default(uuid()) @db.Uuid
+  nis         String    @unique
+  nisn        String?   @unique
+  first_name  String
+  last_name   String?
+  birth_place String?
+  birth_date  DateTime? @db.Date
+  gender      String?
+  entry_date  DateTime  @db.Date
+  status      String    @default("Aktif")
+  address     String?
+  
+  // Relasi: Siswa ini punya relasi ortu apa saja
+  parent_relations  StudentParentRelation[]
+  // Relasi: Riwayat kelas siswa
+  class_history     StudentClassHistory[]
+  // Relasi: Absensi siswa
+  attendances       Attendance[]
+  // Relasi: Nilai siswa
+  grades            StudentGrade[]
+  // Relasi: Catatan kedisiplinan siswa
+  discipline_records DisciplineRecord[]
+  
+  // Kolom audit
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+  created_by_id     String?   @db.Uuid
+  updated_by_id     String?   @db.Uuid
+  
+  creator           User?     @relation("CreatedStudents", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater           User?     @relation("UpdatedStudents", fields: [updated_by_id], references: [id], onDelete: SetNull)
+
+  @@map("students")
+}
+
+model Parent {
+  id             String    @id @default(uuid()) @db.Uuid
+  full_name      String
+  phone_number   String?
+  address        String?
+  occupation     String?
+  income_range   String?
+  
+  // Relasi: Ortu ini punya relasi ke siswa mana saja
+  student_relations StudentParentRelation[]
+
+  // Kolom audit
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+  created_by_id     String?   @db.Uuid
+  updated_by_id     String?   @db.Uuid
+  
+  creator           User?     @relation("CreatedParents", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater           User?     @relation("UpdatedParents", fields: [updated_by_id], references: [id], onDelete: SetNull)
+  
+  @@map("parents")
+}
+
+model StudentParentRelation {
+  id                  Int     @id @default(autoincrement())
+  
+  student_id          String  @db.Uuid
+  student             Student @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  
+  parent_id           String  @db.Uuid
+  parent              Parent  @relation(fields: [parent_id], references: [id], onDelete: Cascade)
+  
+  relationship_type   String // (misal: "Ayah", "Ibu", "Wali")
+  
+  @@map("student_parent_relations")
+}
+
+// --- GRUP 3: STRUKTUR AKADEMIK ---
+
+model GradeLevel {
+  id           Int     @id @default(autoincrement())
+  level_name   String  // (misal: "Tingkat 7", "Tingkat 10")
+  level_order  Int     @unique // (misal: 7, 10, untuk urutan naik kelas)
+  
+  // Relasi: Tingkat ini punya kelas apa saja
+  classes      Class[]
+
+  @@map("grade_levels")
+}
+
+model Class {
+  id                 String    @id @default(uuid()) @db.Uuid
+  class_name         String    // (misal: "7A", "10-IPA-1")
+  institution_name   String?   @default("Nama Sekolah")
+  
+  // Relasi: Kelas ini ada di tingkat berapa
+  grade_level_id     Int
+  grade_level        GradeLevel @relation(fields: [grade_level_id], references: [id])
+  
+  // Relasi: Siapa wali kelas ini (opsional)
+  homeroom_teacher_id String?   @db.Uuid
+  homeroom_teacher    Teacher?  @relation("HomeroomTeacher", fields: [homeroom_teacher_id], references: [id], onDelete: SetNull)
+  
+  // Relasi: Riwayat siswa di kelas ini
+  student_history     StudentClassHistory[]
+  // Relasi: Jadwal pelajaran di kelas ini
+  schedules           Schedule[]
+  
+  // Kolom audit
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+  created_by_id       String?   @db.Uuid
+  updated_by_id       String?   @db.Uuid
+  
+  creator             User?     @relation("CreatedClasses", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater             User?     @relation("UpdatedClasses", fields: [updated_by_id], references: [id], onDelete: SetNull)
+
+  @@map("classes")
+}
+
+model Subject {
+  id            Int      @id @default(autoincrement())
+  subject_name  String   @unique
+  subject_code  String?  @unique
+  
+  // Relasi: Mapel ini ada di jadwal mana saja
+  schedules     Schedule[]
+  // Relasi: Mapel ini punya nilai apa saja
+  grades        StudentGrade[]
+
+  // Kolom audit
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  created_by_id String?  @db.Uuid
+  updated_by_id String?  @db.Uuid
+  
+  creator       User?    @relation("CreatedSubjects", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater       User?    @relation("UpdatedSubjects", fields: [updated_by_id], references: [id], onDelete: SetNull)
+
+  @@map("subjects")
+}
+
+model AcademicTerm {
+  id          Int       @id @default(autoincrement())
+  term_name   String    // (misal: "Ganjil 2024/2025")
+  start_date  DateTime  @db.Date
+  end_date    DateTime  @db.Date
+  is_active   Boolean   @default(false)
+  
+  // Relasi: Periode ini punya riwayat kelas apa saja
+  class_history StudentClassHistory[]
+  // Relasi: Periode ini punya nilai apa saja
+  grades        StudentGrade[]
+
+  // Kolom audit
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  created_by_id String?   @db.Uuid
+  updated_by_id String?   @db.Uuid
+  
+  creator       User?     @relation("CreatedTerms", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater       User?     @relation("UpdatedTerms", fields: [updated_by_id], references: [id], onDelete: SetNull)
+  
+  @@map("academic_terms")
+}
+
+
+// --- GRUP 4: DATA AKADEMIK (RECORDS) ---
+
+model StudentClassHistory {
+  id         Int       @id @default(autoincrement())
+  
+  student_id String    @db.Uuid
+  student    Student   @relation(fields: [student_id], references: [id])
+  
+  class_id   String    @db.Uuid
+  class      Class     @relation(fields: [class_id], references: [id])
+  
+  term_id    Int
+  term       AcademicTerm @relation(fields: [term_id], references: [id])
+  
+  // Kolom audit (hanya create)
+  created_at   DateTime @default(now())
+  created_by_id String?  @db.Uuid
+  creator      User?    @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+  
+  @@unique([student_id, term_id]) // Satu siswa hanya bisa di satu kelas per periode
+  @@map("student_class_history")
+}
+
+model Schedule {
+  id           Int       @id @default(autoincrement())
+  
+  class_id     String    @db.Uuid
+  class        Class     @relation(fields: [class_id], references: [id])
+  
+  subject_id   Int
+  subject      Subject   @relation(fields: [subject_id], references: [id])
+  
+  teacher_id   String    @db.Uuid
+  teacher      Teacher   @relation("TeacherSchedules", fields: [teacher_id], references: [id])
+  
+  day_of_week  Int       // (1=Senin, 2=Selasa, ...)
+  start_time   DateTime  @db.Time
+  end_time     DateTime  @db.Time
+  
+  // Relasi: Jadwal ini punya absensi apa saja
+  attendances  Attendance[]
+  
+  // Kolom audit
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  created_by_id String?  @db.Uuid
+  updated_by_id String?  @db.Uuid
+  
+  creator      User?     @relation("CreatedSchedules", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater      User?     @relation("UpdatedSchedules", fields: [updated_by_id], references: [id], onDelete: SetNull)
+
+  @@map("schedules")
+}
+
+model Attendance {
+  id              BigInt    @id @default(autoincrement())
+  
+  student_id      String    @db.Uuid
+  student         Student   @relation(fields: [student_id], references: [id])
+  
+  schedule_id     Int
+  schedule        Schedule  @relation(fields: [schedule_id], references: [id])
+  
+  attendance_date DateTime  @db.Date
+  status          String    // (misal: "Hadir", "Izin", "Sakit", "Alfa")
+  remarks         String?
+  
+  // Kolom audit
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+  created_by_id   String?   @db.Uuid // (Guru yang absen)
+  updated_by_id   String?   @db.Uuid // (Jika ada koreksi)
+  
+  creator         User?     @relation("CreatedAttendances", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater         User?     @relation("UpdatedAttendances", fields: [updated_by_id], references: [id], onDelete: SetNull)
+
+  @@map("attendances")
+}
+
+model StudentGrade {
+  id             Int      @id @default(autoincrement())
+  
+  student_id     String   @db.Uuid
+  student        Student  @relation(fields: [student_id], references: [id])
+  
+  subject_id     Int
+  subject        Subject  @relation(fields: [subject_id], references: [id])
+  
+  term_id        Int
+  term           AcademicTerm @relation(fields: [term_id], references: [id])
+  
+  component_name String   // (misal: "Harian 1", "UTS", "UAS")
+  kkm            Decimal? @db.Decimal(5, 2)
+  score          Decimal  @db.Decimal(5, 2)
+  grade_letter   String?
+  
+  // Kolom audit
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+  created_by_id  String?  @db.Uuid // (Guru yang input nilai)
+  updated_by_id  String?  @db.Uuid
+  
+  creator        User?    @relation("CreatedStudentGrades", fields: [created_by_id], references: [id], onDelete: SetNull)
+  updater        User?    @relation("UpdatedStudentGrades", fields: [updated_by_id], references: [id], onDelete: SetNull)
+
+  @@map("student_grades")
+}
+
+// --- GRUP 5: PELACAKAN & SISTEM ---
+
+model DisciplineRecord {
+  id                  Int       @id @default(autoincrement())
+  
+  student_id          String    @db.Uuid
+  student             Student   @relation(fields: [student_id], references: [id])
+  
+  reported_by_user_id String    @db.Uuid
+  reporter            User      @relation(fields: [reported_by_user_id], references: [id])
+  
+  record_date         DateTime  @db.Date
+  points              Int       // (Bisa positif/negatif)
+  description         String
+  
+  // Kolom audit
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+  updated_by_id       String?   @db.Uuid
+
+  @@map("discipline_records")
+}
+
+model ActivityLog {
+  id          BigInt   @id @default(autoincrement())
+  
+  user_id     String?  @db.Uuid
+  user        User?    @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  
+  action_type String   // (misal: "UPDATE_GRADE")
+  target_id   String?
+  details     Json?    // (Untuk { "old": "80", "new": "85" })
+  timestamp   DateTime @default(now())
+
+  @@map("activity_logs")
+}
+
+model AppSetting {
+  id            Int    @id @default(autoincrement())
+  setting_key   String @unique // (misal: "active_term_id")
+  setting_value String
+
+  @@map("app_settings")
+}

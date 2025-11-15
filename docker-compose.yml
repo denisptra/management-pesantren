@@ -1,0 +1,19 @@
+services:
+  # HANYA service 'db' yang kita butuhkan
+  db:
+    image: postgres:15
+    restart: always
+    environment:
+      # Variabel ini dibaca dari .env di root
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      # INI PENTING: Membuka port DB ke komputer lokal (localhost)
+      - "${DB_PORT}:5432"
+    volumes:
+      # Menyimpan data DB secara permanen
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
